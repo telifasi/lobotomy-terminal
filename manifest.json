@@ -5,9 +5,9 @@
   "optional": [],
   "js": "index.js",
   "css": "style.css",
-  "author": "icy",
-  "version": "0.1.0",
-  "homePage": "",
+  "author": "猫饼",
+  "version": "0.2.0",
+  "homePage": "https://github.com/telifasi/lobotomy-terminal",
   "hooks": {
     "activate": "init"
   }

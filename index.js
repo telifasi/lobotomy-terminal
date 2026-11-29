@@ -3,7 +3,13 @@ const BUTTON_ID = 'lobotomy-terminal-btn'
 const MENU_ENTRY_ID = 'lobotomy-terminal-menu-entry'
 const SETTINGS_PANEL_ID = 'lobotomy-terminal-settings-panel'
 const SETTINGS_KEY = 'lobotomy-terminal-settings'
-const FRAME_SRC = '/scripts/extensions/third-party/lobotomy-terminal/ui/vue/index.html'
+const EXTENSION_DIR = '/scripts/extensions/third-party/lobotomy-terminal'
+const FRAME_SRC = `${EXTENSION_DIR}/ui/vue/index.html`
+const REPO_MANIFEST_URL =
+  'https://raw.githubusercontent.com/telifasi/lobotomy-terminal/main/manifest.json'
+const UPDATE_CHECK_KEY = 'lobotomy-terminal-update-check'
+const UPDATE_NOTIFIED_KEY = 'lobotomy-terminal-update-notified'
+const UPDATE_INTERVAL = 6 * 60 * 60 * 1000
 const CARD_NAME = '脑叶公司'
 
 const DEFAULT_SETTINGS = {
@@ -36,6 +42,10 @@ export async function init() {
 
   exposeBridge().catch((error) => {
     console.error('[Lobotomy Terminal] bridge failed', error)
+  })
+
+  checkForUpdate().then((info) => {
+    if (info?.hasUpdate) notifyUpdate()
   })
 
   console.log('[Lobotomy Terminal] activated')
@@ -120,6 +130,101 @@ function notifyPanel(visible) {
     { type: 'lobotomy:panel', visible, mode: settings.mode },
     '*',
   )
+}
+
+let updateInfo = { local: '', remote: '', hasUpdate: false }
+
+function compareVersion(a, b) {
+  const left = String(a || '0').split('.').map((n) => parseInt(n, 10) || 0)
+  const right = String(b || '0').split('.').map((n) => parseInt(n, 10) || 0)
+
+  for (let i = 0; i < Math.max(left.length, right.length); i += 1) {
+    const x = left[i] || 0
+    const y = right[i] || 0
+    if (x !== y) return x > y ? 1 : -1
+  }
+  return 0
+}
+
+async function fetchManifest(url) {
+  const response = await fetch(url, { cache: 'no-store' })
+  if (!response.ok) throw new Error(`manifest ${response.status}`)
+  return response.json()
+}
+
+async function checkForUpdate(force = false) {
+  const now = Date.now()
+
+  if (!force) {
+    try {
+      const cached = JSON.parse(localStorage.getItem(UPDATE_CHECK_KEY) || 'null')
+      if (cached?.info && now - cached.checkedAt < UPDATE_INTERVAL) {
+        updateInfo = cached.info
+        renderUpdateInfo()
+        return updateInfo
+      }
+    } catch {
+      // 忽略损坏的缓存
+    }
+  }
+
+  try {
+    const [local, remote] = await Promise.all([
+      fetchManifest(`${EXTENSION_DIR}/manifest.json?t=${now}`),
+      fetchManifest(`${REPO_MANIFEST_URL}?t=${now}`),
+    ])
+
+    updateInfo = {
+      local: local.version || '0.0.0',
+      remote: remote.version || '0.0.0',
+      hasUpdate: compareVersion(remote.version, local.version) > 0,
+    }
+    localStorage.setItem(
+      UPDATE_CHECK_KEY,
+      JSON.stringify({ checkedAt: now, info: updateInfo }),
+    )
+  } catch (error) {
+    console.warn('[Lobotomy Terminal] update check failed', error)
+  }
+
+  renderUpdateInfo()
+  return updateInfo
+}
+
+function renderUpdateInfo() {
+  const status = !updateInfo.local
+    ? '版本检查中…'
+    : updateInfo.hasUpdate
+      ? `发现新版本 ${updateInfo.remote}`
+      : '已是最新'
+
+  document.querySelectorAll('.lt-update-status').forEach((element) => {
+    element.textContent = status
+  })
+  document.querySelectorAll('.lt-version-local').forEach((element) => {
+    element.textContent = updateInfo.local || '—'
+  })
+  document.querySelectorAll('.lt-update-row').forEach((element) => {
+    element.classList.toggle('has-update', Boolean(updateInfo.hasUpdate))
+  })
+  document.querySelectorAll('.lt-update-badge').forEach((element) => {
+    element.classList.toggle('lt-hidden', !updateInfo.hasUpdate)
+  })
+}
+
+function notifyUpdate() {
+  if (!updateInfo.hasUpdate) return
+
+  const notified = localStorage.getItem(UPDATE_NOTIFIED_KEY)
+  if (notified === updateInfo.remote) return
+  localStorage.setItem(UPDATE_NOTIFIED_KEY, updateInfo.remote)
+
+  const message = `新版本 ${updateInfo.remote} 已发布（当前 ${updateInfo.local}），请到酒馆扩展页点 Update 更新。`
+  if (window.toastr?.info) {
+    window.toastr.info(message, '脑叶公司终端')
+  } else {
+    console.info('[Lobotomy Terminal]', message)
+  }
 }
 
 function mountButton() {
@@ -230,6 +335,7 @@ function mountPanel() {
   panel.innerHTML = `
     <div class="lt-header">
       <span class="lt-drag-handle" title="拖动窗口">✥</span>
+      <span class="lt-update-badge lt-hidden" title="有新版本，请到扩展页更新">NEW</span>
       <button type="button" class="lt-close" aria-label="关闭">×</button>
     </div>
     <iframe id="lobotomy-terminal-frame" src="${FRAME_SRC}" title="脑叶公司终端"></iframe>
@@ -263,6 +369,11 @@ function mountSettingsPanel() {
       <button type="button" data-mode="full">全屏</button>
       <button type="button" data-mode="windowed">窗口</button>
     </div>
+    <p class="lt-version-row lt-update-row">
+      <span>当前版本 <b class="lt-version-local">—</b></span>
+      <span class="lt-update-status">版本检查中…</span>
+    </p>
+    <button type="button" class="lt-check-update">检查更新</button>
   `
   document.body.appendChild(panel)
 
@@ -275,11 +386,15 @@ function mountSettingsPanel() {
       closeSettings()
     })
   })
+  panel.querySelector('.lt-check-update')?.addEventListener('click', () => {
+    checkForUpdate(true)
+  })
 }
 
 function openSettings() {
   window.jQuery?.('#extensionsMenu').fadeOut(150)
   document.getElementById(PANEL_ID)?.classList.add('lt-hidden')
+  checkForUpdate(true)
 
   const panel = document.getElementById(SETTINGS_PANEL_ID)
   if (!panel) return
@@ -353,6 +468,10 @@ function mountSettingsBlock() {
     </div>
     <div class="inline-drawer-content">
       <p class="lt-settings-hint">仅当加载「脑叶公司」角色卡时，输入框旁会出现入口按钮。点击魔杖菜单里的「脑叶公司终端设置」可以调整全屏 / 窗口尺寸和主题色。</p>
+      <p class="lt-version-row lt-update-row">
+        当前版本 <b class="lt-version-local">—</b> ·
+        <span class="lt-update-status">版本检查中…</span>
+      </p>
     </div>
   `
 

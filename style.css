@@ -214,3 +214,63 @@
   font-size: 13px;
   line-height: 1.6;
 }
+
+.lt-update-badge {
+  margin-right: 6px;
+  padding: 2px 6px;
+  border-radius: 3px;
+  background: var(--lt-accent, #f5c211);
+  color: #0b0f0c;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  line-height: 1.4;
+  pointer-events: auto;
+}
+
+.lt-version-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 10px;
+  margin: 12px 0 0;
+  padding-top: 10px;
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+  color: #8a9686;
+  font-size: 11px;
+  line-height: 1.6;
+}
+
+.lt-version-row b {
+  color: var(--lt-accent, #f5c211);
+  font-weight: 400;
+}
+
+.lt-update-status {
+  color: #7f8c7a;
+}
+
+.lt-update-row.has-update {
+  color: #d8e0d8;
+}
+
+.lt-update-row.has-update .lt-update-status {
+  color: var(--lt-accent, #f5c211);
+}
+
+.lt-check-update {
+  margin-top: 6px;
+  padding: 5px 10px;
+  background: transparent;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  color: #8a9686;
+  font-family: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.lt-check-update:hover {
+  border-color: var(--lt-accent, #f5c211);
+  color: var(--lt-accent, #f5c211);
+}
